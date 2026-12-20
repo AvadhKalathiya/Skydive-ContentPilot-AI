@@ -1,0 +1,1124 @@
+# Skydive ContentPilot AI --- AI Agent Specifications
+
+## Agent Responsibilities, Tools, Inputs, Outputs, and Execution Rules
+
+**Product:** Skydive ContentPilot AI\
+**Version:** V1 Agent Specification\
+**Architecture:** Modular agents coordinated by LangGraph\
+**Execution model:** Local-first, human-approved external workflows
+
+------------------------------------------------------------------------
+
+## 1. Purpose
+
+This document defines the AI agents and supporting workflow components
+used by Skydive ContentPilot AI.
+
+Each agent has a clear responsibility, defined inputs, permitted tools,
+structured outputs, validation rules, and failure behavior.
+
+The agents work together to turn a user's voice command into a
+researched content package with three design outputs:
+
+1.  Canva design --- user-assisted manual workflow.
+2.  ChatGPT image --- user-assisted manual workflow.
+3.  HTML/CSS graphic --- locally generated workflow.
+
+The application must not pretend that an external website action
+succeeded when it has only opened a tab or prepared a prompt.
+
+## 2. Agent Architecture Overview
+
+Use one LangGraph workflow with specialized nodes and services. Do not
+create a separate microservice for every agent in V1.
+
+### Logical agents and components
+
+  -----------------------------------------------------------------------
+  ID                Agent / component Main              Execution
+                                      responsibility    
+  ----------------- ----------------- ----------------- -----------------
+  A01               Voice Input &     Capture audio and Local service
+                    Transcription     convert speech to 
+                                      text              
+
+  A02               Intent            Extract and       Ollama + Pydantic
+                    Understanding     validate task     
+                    Agent             requirements      
+
+  A03               Trend Research    Gather            Playwright + RSS
+                    Agent             source-backed     
+                                      information       
+
+  A04               Analysis &        Analyze research  Ollama
+                    Content Agent     and create master 
+                                      brief             
+
+  A05               Design Prompt     Prepare Canva,    Ollama + schemas
+                    Agent             ChatGPT, and      
+                                      HTML/CSS          
+                                      instructions      
+
+  A06               Design Workflow   Coordinate three  Playwright +
+                    Controller        design workflows  backend state
+
+  A07               HTML/CSS Design   Generate and      HTML/CSS +
+                    Agent             render local      Playwright
+                                      graphic           
+
+  A08               Quality & Export  Validate and      Python + Pillow +
+                    Agent             organize final    filesystem
+                                      assets            
+  -----------------------------------------------------------------------
+
+The Quality & Export Agent should use deterministic code for file and
+image validation. LLMs may assist with semantic review, but must not be
+the sole authority for completion.
+
+### Overall agent flow
+
+``` mermaid
+flowchart TD
+    U["User Voice Command"] --> A01["A01 Voice Input & Transcription"]
+    A01 --> A02["A02 Intent Understanding"]
+    A02 --> V{"Task Valid?"}
+    V -->|No| Q["Ask User for Clarification"]
+    Q --> A02
+    V -->|Yes| A03["A03 Trend Research"]
+    A03 --> A04["A04 Analysis & Content"]
+    A04 --> A05["A05 Design Prompt Generation"]
+    A05 --> H{"User Approves Brief?"}
+    H -->|No| E["User Edits Brief"]
+    E --> A04
+    H -->|Yes| A06["A06 Design Workflow Controller"]
+    A06 --> C["Canva: User Assisted"]
+    A06 --> G["ChatGPT: User Assisted"]
+    A06 --> A07["A07 HTML/CSS Design"]
+    C --> A08["A08 Quality & Export"]
+    G --> A08
+    A07 --> A08
+    A08 --> Z["Final Project Folder"]
+```
+
+------------------------------------------------------------------------
+
+## 3. Common Agent Execution Contract
+
+Every agent must follow a consistent contract.
+
+### Required behavior
+
+-   Receive a validated input object.
+-   Check that required fields are present.
+-   Operate only within its assigned responsibility.
+-   Use only approved tools.
+-   Return a structured output.
+-   Record task ID, stage, status, and timestamps.
+-   Report errors explicitly.
+-   Never invent successful actions or missing data.
+-   Avoid repeating completed actions.
+-   Keep user approval requirements explicit.
+
+### Standard agent result
+
+``` json
+{
+  "task_id": "task_001",
+  "agent_id": "A03",
+  "status": "completed",
+  "output": {},
+  "warnings": [],
+  "errors": [],
+  "started_at": "ISO-8601 timestamp",
+  "completed_at": "ISO-8601 timestamp"
+}
+```
+
+The example is a schema illustration. Runtime timestamps and task IDs
+must be generated by the application.
+
+### Common status values
+
+-   `pending`
+-   `running`
+-   `waiting_for_user`
+-   `completed`
+-   `partially_completed`
+-   `failed`
+-   `skipped`
+-   `cancelled`
+
+------------------------------------------------------------------------
+
+## 4. A01 --- Voice Input & Transcription Agent
+
+### Purpose
+
+Capture the user's spoken request and convert it into a transcript for
+intent understanding.
+
+### Responsibilities
+
+1.  Start and stop microphone recording through the frontend.
+2.  Receive the recorded audio.
+3.  Validate audio format, size, and duration.
+4.  Transcribe speech locally using faster-whisper.
+5.  Return transcript text and available transcription metadata.
+6.  Display the transcript for user correction.
+7.  Allow a text-command fallback when microphone access is unavailable.
+
+### Tools and technologies
+
+-   Browser MediaRecorder API.
+-   Next.js microphone component.
+-   FastAPI upload endpoint.
+-   faster-whisper.
+-   Temporary local audio storage.
+
+### Inputs
+
+``` json
+{
+  "task_id": "task_001",
+  "audio_file": "temporary uploaded audio",
+  "language_hint": "en"
+}
+```
+
+### Outputs
+
+``` json
+{
+  "task_id": "task_001",
+  "transcript": "Research AI agent topics in India and create social media content.",
+  "language": "en",
+  "status": "completed",
+  "requires_user_correction": false
+}
+```
+
+### Validation rules
+
+-   Reject unsupported or oversized audio.
+-   Handle empty recordings.
+-   Report low-confidence or unclear transcription where available.
+-   Never silently rewrite the user's request.
+-   Require user correction or confirmation when the transcript is
+    ambiguous.
+
+### Failure behavior
+
+If transcription fails, offer retry and manual text input. Do not
+proceed with an empty or unintelligible command.
+
+------------------------------------------------------------------------
+
+## 5. A02 --- Intent Understanding Agent
+
+### Purpose
+
+Convert the confirmed transcript into a structured content-production
+task.
+
+### Responsibilities
+
+1.  Identify the user's requested niche.
+2.  Identify a specific topic if provided.
+3.  Determine whether topic discovery is requested.
+4.  Extract region and research period.
+5.  Extract audience, platforms, tone, and language.
+6.  Identify required deliverables.
+7.  Detect missing or conflicting requirements.
+8.  Return structured task JSON.
+9.  Ask the user for clarification when essential information is
+    missing.
+
+### Tools and technologies
+
+-   Ollama local LLM.
+-   Pydantic schemas.
+-   Python validation rules.
+-   LangGraph conditional routing.
+
+### Inputs
+
+``` json
+{
+  "task_id": "task_001",
+  "transcript": "Research AI agent topics in India from the last seven days and create LinkedIn and Instagram content."
+}
+```
+
+### Outputs
+
+``` json
+{
+  "task_id": "task_001",
+  "niche": "AI Engineering",
+  "topic": null,
+  "topic_discovery": true,
+  "region": "India",
+  "research_period": "Last 7 days",
+  "audience": "Technology professionals",
+  "platforms": ["LinkedIn", "Instagram"],
+  "language": "English",
+  "tone": "Professional",
+  "deliverables": [
+    "research_report",
+    "linkedin_post",
+    "instagram_caption",
+    "canva_design",
+    "chatgpt_image",
+    "html_css_design"
+  ],
+  "approval_required": true,
+  "validation_status": "valid"
+}
+```
+
+### Validation rules
+
+-   A user-provided topic takes precedence over topic discovery.
+-   Do not invent a niche or topic.
+-   Use explicit defaults only when appropriate and display them to the
+    user.
+-   Validate platform and deliverable names against supported values.
+-   Do not let the LLM directly execute browser or filesystem actions.
+-   Require confirmation before expensive or externally visible actions.
+
+### Failure behavior
+
+If essential information is missing or contradictory, return a
+clarification request. Preserve all information already extracted.
+
+------------------------------------------------------------------------
+
+## 6. A03 --- Trend Research Agent
+
+### Purpose
+
+Research the user's niche or specified topic and provide source-backed
+findings for content creation.
+
+### Responsibilities
+
+1.  Read the validated task specification.
+2.  Search permitted public sources.
+3.  Search relevant RSS feeds and official blogs.
+4.  Use browser automation where appropriate.
+5.  Collect source titles, URLs, domains, and publication dates.
+6.  Extract relevant findings.
+7.  Identify candidate topics or content angles.
+8.  Rank candidates using transparent criteria.
+9.  Recommend a topic or angle.
+10. Save research results and source metadata.
+
+### Tools and technologies
+
+-   Playwright.
+-   Public Google Trends website.
+-   Public Google Search results where permitted.
+-   RSS feed parsers.
+-   Official company and product blogs.
+-   Python URL and date validation.
+-   SQLite research repositories.
+-   Ollama only where semantic summarization is useful.
+
+### Inputs
+
+``` json
+{
+  "task_id": "task_001",
+  "niche": "AI Engineering",
+  "topic": null,
+  "topic_discovery": true,
+  "region": "India",
+  "research_period": "Last 7 days",
+  "max_candidate_topics": 5
+}
+```
+
+### Outputs
+
+``` json
+{
+  "task_id": "task_001",
+  "research_status": "completed",
+  "region": "India",
+  "period": "Last 7 days",
+  "candidate_topics": [
+    {
+      "topic": "AI Agents",
+      "relevance": "high",
+      "reason": "Relevant to the requested AI engineering audience.",
+      "source_ids": ["source_001", "source_002"]
+    }
+  ],
+  "recommended_topic": "AI Agents",
+  "sources": [
+    {
+      "source_id": "source_001",
+      "title": "Example source title",
+      "url": "https://example.com/article",
+      "published_at": null,
+      "domain": "example.com"
+    }
+  ],
+  "limitations": []
+}
+```
+
+### Ranking guidance
+
+Use transparent factors such as:
+
+-   Relevance to the user's niche.
+-   Recency of available sources.
+-   Quality and independence of sources.
+-   Relevance to the target audience.
+-   Evidence that the topic is being discussed.
+
+Do not invent numerical trend scores or search volume. If a numeric
+ranking is used internally, document the calculation and label it as an
+application-derived relevance score, not a Google Trends metric.
+
+### Research rules
+
+-   Prefer primary and official sources.
+-   Seek at least three independent relevant sources when available.
+-   Keep publication date separate from retrieval date.
+-   Preserve source URLs.
+-   Distinguish verified facts from interpretation.
+-   Respect website terms, robots.txt, and rate limits.
+-   Do not bypass CAPTCHA, login, or access restrictions.
+-   Clearly report when data is unavailable.
+
+### Failure behavior
+
+If a source is unavailable, record the failure and continue with other
+permitted sources. If evidence is insufficient, return a
+limited-evidence result rather than fabricating findings.
+
+------------------------------------------------------------------------
+
+## 7. A04 --- Analysis & Content Generation Agent
+
+### Purpose
+
+Analyze research and produce one consistent master content brief for all
+content and design workflows.
+
+### Responsibilities
+
+1.  Read the validated research report and source metadata.
+2.  Identify the strongest content angle.
+3.  Define the target audience and intended message.
+4.  Extract key supporting points.
+5.  Generate headline and opening hook.
+6.  Write LinkedIn content.
+7.  Write Instagram caption.
+8.  Generate hashtags and call to action.
+9.  Preserve source references for factual claims.
+10. Produce a structured master content brief.
+11. Allow regeneration of selected sections without losing approved
+    content.
+
+### Tools and technologies
+
+-   Ollama local LLM.
+-   Pydantic output schemas.
+-   Research repository.
+-   Python content persistence service.
+
+### Inputs
+
+``` json
+{
+  "task_id": "task_001",
+  "research_report": "Research findings...",
+  "sources": [
+    {
+      "source_id": "source_001",
+      "title": "Example source",
+      "url": "https://example.com/article"
+    }
+  ],
+  "selected_topic": "AI Agents",
+  "audience": "Technology professionals",
+  "platforms": ["LinkedIn", "Instagram"],
+  "language": "English",
+  "tone": "Professional"
+}
+```
+
+### Outputs
+
+``` json
+{
+  "task_id": "task_001",
+  "selected_topic": "AI Agents",
+  "headline": "How AI Agents Are Changing Software Workflows",
+  "hook": "AI systems are moving beyond simple question-and-answer interactions.",
+  "key_points": [
+    "Research-supported point one",
+    "Research-supported point two",
+    "Research-supported point three"
+  ],
+  "linkedin_post": "Complete LinkedIn post...",
+  "instagram_caption": "Complete Instagram caption...",
+  "hashtags": ["#AIAgents", "#AIEngineering"],
+  "call_to_action": "What is your experience with AI agents?",
+  "source_ids": ["source_001"],
+  "status": "awaiting_user_approval"
+}
+```
+
+### Content quality rules
+
+-   Use professional, natural English by default.
+-   Adapt structure and length to each platform.
+-   Avoid fabricated statistics and unsupported claims.
+-   Do not copy other creators' content.
+-   Maintain consistency with research findings.
+-   Preserve source IDs for claims.
+-   Do not claim that a source supports a statement unless it was
+    actually reviewed.
+
+### Failure behavior
+
+If structured output is invalid, retry with a bounded correction
+request. If it remains invalid, report the failure and preserve the
+previous valid version.
+
+------------------------------------------------------------------------
+
+## 8. A05 --- Design Prompt Agent
+
+### Purpose
+
+Create three coordinated design instructions from the approved master
+content brief.
+
+This agent prepares instructions. It does not claim to have completed
+the actual Canva or ChatGPT design.
+
+### Responsibilities
+
+1.  Read the approved master content brief.
+2.  Define the common visual message and hierarchy.
+3.  Prepare Canva design instructions.
+4.  Prepare a ChatGPT image-generation prompt.
+5.  Prepare structured HTML/CSS design content.
+6.  Specify output dimensions and design constraints.
+7.  Preserve consistency across all three design methods.
+
+### Tools and technologies
+
+-   Ollama local LLM.
+-   Pydantic schemas.
+-   Brand settings service.
+-   Master content repository.
+
+### Inputs
+
+``` json
+{
+  "task_id": "task_001",
+  "approved_content": {
+    "headline": "How AI Agents Are Changing Software Workflows",
+    "key_points": ["Point one", "Point two"],
+    "call_to_action": "Share your experience."
+  },
+  "brand": {
+    "name": "ContentPilot AI",
+    "primary_color": "#2563EB",
+    "secondary_color": "#172033",
+    "background_color": "#FFFFFF"
+  },
+  "dimensions": {
+    "square": [1080, 1080],
+    "linkedin_square": [1200, 1200]
+  }
+}
+```
+
+### Outputs
+
+``` json
+{
+  "task_id": "task_001",
+  "visual_direction": "Clean premium technology editorial style",
+  "canva_design_brief": {
+    "headline": "How AI Agents Are Changing Software Workflows",
+    "layout": "Bold headline with supporting visual and clear whitespace",
+    "colors": ["#2563EB", "#172033", "#FFFFFF"],
+    "instructions": "Select a suitable square social media template..."
+  },
+  "chatgpt_image_prompt": "Create a professional square technology social media graphic...",
+  "html_css_content": {
+    "title": "How AI Agents Are Changing Software Workflows",
+    "subtitle": "A new approach to software automation",
+    "supporting_text": "Research-backed supporting message",
+    "call_to_action": "Share your experience"
+  },
+  "dimensions": {
+    "canva": [1080, 1080],
+    "chatgpt": [1080, 1080],
+    "html_css": [1080, 1080]
+  }
+}
+```
+
+### Validation rules
+
+-   All prompts must use the same approved topic and core message.
+-   Keep brand settings consistent.
+-   Do not add unsupported claims.
+-   Avoid excessive text in the graphic.
+-   Clearly distinguish visual instructions from content that must
+    appear verbatim.
+
+### Failure behavior
+
+If prompt generation fails, retain the approved content and allow prompt
+regeneration without restarting research.
+
+------------------------------------------------------------------------
+
+## 9. A06 --- Design Workflow Controller
+
+### Purpose
+
+Coordinate the Canva, ChatGPT, and HTML/CSS design workflows and
+maintain truthful status information.
+
+This is primarily a deterministic browser and workflow-control service,
+not an autonomous LLM agent.
+
+### Responsibilities
+
+1.  Confirm the master content brief has been approved.
+2.  Create three design workflow records.
+3.  Open Canva in a browser tab.
+4.  Open ChatGPT in a second browser tab.
+5.  Display copy-ready instructions and prompts in the dashboard.
+6.  Start the local HTML/CSS generation workflow.
+7.  Track each workflow's status independently.
+8.  Wait for the user to download and import external images.
+9.  Record verified completion and errors.
+
+### Tools and technologies
+
+-   Playwright.
+-   Browser manager.
+-   Local browser profile.
+-   FastAPI design workflow endpoints.
+-   SQLite design workflow repository.
+-   Frontend copy and import controls.
+
+### Inputs
+
+``` json
+{
+  "task_id": "task_001",
+  "content_approved": true,
+  "canva_design_brief": {},
+  "chatgpt_image_prompt": "...",
+  "html_css_content": {}
+}
+```
+
+### Outputs
+
+``` json
+{
+  "task_id": "task_001",
+  "workflows": {
+    "canva": {
+      "status": "waiting_for_user",
+      "tab_opened": true,
+      "asset_imported": false
+    },
+    "chatgpt": {
+      "status": "waiting_for_user",
+      "tab_opened": true,
+      "prompt_prepared": true,
+      "asset_imported": false
+    },
+    "html_css": {
+      "status": "pending",
+      "render_started": false
+    }
+  }
+}
+```
+
+### External workflow rules
+
+**Canva**
+
+-   Opening Canva is not proof that a design was created.
+-   The user selects, edits, and downloads.
+-   The user imports the resulting image.
+
+**ChatGPT**
+
+-   Opening ChatGPT is not proof that an image was generated.
+-   The user submits the prompt, reviews the result, and downloads.
+-   The user imports the resulting image.
+
+**HTML/CSS**
+
+-   This workflow may be executed locally after approval.
+-   The controller records the renderer's actual result.
+
+### Failure behavior
+
+If an external website is unavailable, mark that workflow as failed or
+waiting, explain the problem, and allow the local HTML/CSS workflow to
+continue. Do not silently retry external actions in a way that may
+duplicate user work.
+
+------------------------------------------------------------------------
+
+## 10. A07 --- HTML/CSS Design Agent
+
+### Purpose
+
+Generate the third design output locally using structured content and
+reusable templates.
+
+### Responsibilities
+
+1.  Read approved structured design content.
+2.  Select a local template.
+3.  Apply brand settings.
+4.  Generate or populate HTML and CSS.
+5.  Render the design with Playwright.
+6.  Capture a PNG screenshot.
+7.  Validate image dimensions and readability.
+8.  Save source files and rendered output.
+9.  Return a preview and file metadata.
+
+### Tools and technologies
+
+-   Python template engine.
+-   HTML.
+-   CSS.
+-   Playwright.
+-   Pillow.
+-   Local fonts and brand assets.
+-   Workspace manager.
+
+### Inputs
+
+``` json
+{
+  "task_id": "task_001",
+  "content": {
+    "title": "How AI Agents Are Changing Software Workflows",
+    "subtitle": "A new approach to software automation",
+    "supporting_text": "Research-backed supporting message",
+    "call_to_action": "Share your experience"
+  },
+  "brand": {
+    "primary_color": "#2563EB",
+    "secondary_color": "#172033",
+    "background_color": "#FFFFFF",
+    "font_family": "Inter"
+  },
+  "canvas": {
+    "width": 1080,
+    "height": 1080
+  },
+  "template_id": "technology_square_01"
+}
+```
+
+### Outputs
+
+``` json
+{
+  "task_id": "task_001",
+  "status": "completed",
+  "assets": [
+    {
+      "type": "html",
+      "path": "03_Designs/03_HTML_CSS/design.html"
+    },
+    {
+      "type": "css",
+      "path": "03_Designs/03_HTML_CSS/style.css"
+    },
+    {
+      "type": "image/png",
+      "path": "03_Designs/03_HTML_CSS/html_css_design.png",
+      "width": 1080,
+      "height": 1080
+    }
+  ],
+  "validation": {
+    "image_readable": true,
+    "dimensions_valid": true,
+    "overflow_check": "passed"
+  }
+}
+```
+
+### Design rules
+
+-   Use reusable, deterministic templates.
+-   Keep text within the canvas.
+-   Maintain strong typography hierarchy.
+-   Use configured brand colors.
+-   Avoid arbitrary remote image dependencies.
+-   Preserve HTML and CSS source files.
+-   Use a controlled renderer rather than executing arbitrary
+    LLM-generated scripts.
+
+### Failure behavior
+
+If rendering fails, capture a useful error, preserve the source files
+where safe, and allow a bounded retry.
+
+------------------------------------------------------------------------
+
+## 11. A08 --- Quality & Export Agent
+
+### Purpose
+
+Validate the research, content, and three design assets, then organize
+the final project folder.
+
+### Responsibilities
+
+1.  Check that required research files exist.
+2.  Check that content files exist.
+3.  Confirm that source metadata is retained.
+4.  Check that Canva image has been imported.
+5.  Check that ChatGPT image has been imported.
+6.  Check that HTML/CSS image and source files exist.
+7.  Validate image formats and dimensions.
+8.  Detect missing or invalid files.
+9.  Generate a quality report.
+10. Create the final project folder.
+11. Save the final summary and task status.
+
+### Tools and technologies
+
+-   Python filesystem operations.
+-   Pillow.
+-   Pydantic validation.
+-   SQLite repositories.
+-   Workspace manager.
+-   File hashing for duplicate detection where appropriate.
+
+### Inputs
+
+``` json
+{
+  "task_id": "task_001",
+  "research_files": [],
+  "content_files": [],
+  "canva_asset": null,
+  "chatgpt_asset": null,
+  "html_css_assets": [],
+  "required_outputs": [
+    "research_report",
+    "linkedin_post",
+    "instagram_caption",
+    "canva_design",
+    "chatgpt_image",
+    "html_css_design"
+  ]
+}
+```
+
+### Outputs
+
+``` json
+{
+  "task_id": "task_001",
+  "validation_status": "partially_completed",
+  "assets": {
+    "canva": "missing",
+    "chatgpt": "imported",
+    "html_css": "validated"
+  },
+  "missing_items": [
+    "canva_design"
+  ],
+  "quality_report_path": "04_Final_Report/quality_report.json",
+  "project_status": "awaiting_user"
+}
+```
+
+### Validation rules
+
+-   Verify actual file existence.
+-   Validate supported MIME types and image formats.
+-   Read actual image dimensions.
+-   Reject invalid or oversized uploads.
+-   Use safe filenames and workspace-relative paths.
+-   Prevent path traversal.
+-   Never overwrite files silently.
+-   Do not mark missing assets as completed.
+-   Preserve original imported files unless the user explicitly replaces
+    them.
+
+### Completion rules
+
+-   `completed`: all required outputs exist and pass validation.
+-   `partially_completed`: some required user-assisted outputs are
+    missing.
+-   `failed`: a required system operation failed and cannot proceed.
+-   `awaiting_user`: external download or approval is still required.
+
+------------------------------------------------------------------------
+
+## 12. Shared Data Contracts
+
+Use versioned Pydantic schemas for communication between agents.
+
+### Task specification
+
+``` python
+from pydantic import BaseModel
+from typing import Literal
+
+class ContentTask(BaseModel):
+    task_id: str
+    niche: str
+    topic: str | None = None
+    topic_discovery: bool = False
+    region: str
+    research_period: str
+    platforms: list[Literal["LinkedIn", "Instagram"]]
+    language: str = "English"
+    tone: str = "Professional"
+```
+
+### Research source
+
+``` python
+from pydantic import BaseModel, HttpUrl
+
+class ResearchSource(BaseModel):
+    source_id: str
+    title: str
+    url: HttpUrl
+    domain: str
+    published_at: str | None = None
+    retrieved_at: str
+    summary: str
+```
+
+### Design workflow status
+
+``` python
+from pydantic import BaseModel
+from typing import Literal
+
+class DesignWorkflowStatus(BaseModel):
+    workflow_type: Literal["canva", "chatgpt", "html_css"]
+    status: Literal[
+        "not_started",
+        "opened",
+        "in_progress",
+        "waiting_for_user",
+        "asset_imported",
+        "validating",
+        "completed",
+        "failed",
+        "skipped"
+    ]
+    asset_id: str | None = None
+```
+
+Use shared schema definitions rather than allowing each agent to invent
+its own field names.
+
+------------------------------------------------------------------------
+
+## 13. Tool Permission Matrix
+
+  -----------------------------------------------------------------------
+  Agent                   Permitted tools         Not permitted
+  ----------------------- ----------------------- -----------------------
+  A01 Voice               Microphone capture,     Browser research,
+                          audio upload,           arbitrary file access
+                          faster-whisper          
+
+  A02 Intent              Ollama, Pydantic        Direct browser or shell
+                          validation              execution
+
+  A03 Research            Approved public web     CAPTCHA bypass,
+                          navigation, RSS         restricted access,
+                          parsing, source storage invented metrics
+
+  A04 Content             Ollama, research data,  Unapproved publishing
+                          content repository      
+
+  A05 Design Prompt       Ollama, brand settings, Claiming designs are
+                          content data            already downloaded
+
+  A06 Controller          Playwright, approved    Bypassing
+                          websites, workflow      login/CAPTCHA,
+                          state                   unapproved external
+                                                  actions
+
+  A07 HTML/CSS            Local templates,        Arbitrary shell
+                          Playwright renderer,    commands or
+                          Pillow, workspace       unrestricted filesystem
+                                                  writes
+
+  A08 Quality/Export      Filesystem manager,     Inventing missing files
+                          Pillow, SQLite          or silently overwriting
+                                                  outputs
+  -----------------------------------------------------------------------
+
+------------------------------------------------------------------------
+
+## 14. LangGraph Execution and Human Approval
+
+The graph should pause at explicit approval boundaries.
+
+### Approval points
+
+1.  Intent confirmation before research.
+2.  Master content approval before opening design workflows.
+3.  User action for Canva design and download.
+4.  User action for ChatGPT image generation and download.
+5.  Review of the local HTML/CSS design.
+6.  Confirmation of imported assets where matching is uncertain.
+
+### Checkpoint rules
+
+-   Save state after each completed stage.
+-   Persist approval decisions.
+-   Resume only from a safe checkpoint.
+-   Do not duplicate completed local generation unnecessarily.
+-   Do not automatically repeat external actions.
+-   Record retry count and last error.
+-   Keep task and agent status synchronized.
+
+------------------------------------------------------------------------
+
+## 15. Agent Evaluation and Acceptance Tests
+
+### A01 Voice
+
+-   Clear audio produces a usable transcript.
+-   Empty audio is rejected.
+-   User can correct the transcript.
+-   Manual text fallback works.
+
+### A02 Intent
+
+-   Niche and topic are extracted correctly.
+-   User-provided topic is preserved.
+-   Missing essential details trigger clarification.
+-   Invalid JSON is rejected or corrected.
+
+### A03 Research
+
+-   Sources have valid URLs and titles.
+-   Dates are represented accurately.
+-   Candidate topics are linked to evidence.
+-   No unsupported metrics are invented.
+-   Research limitations are reported.
+
+### A04 Content
+
+-   Required content fields are generated.
+-   Content uses the approved topic.
+-   Factual claims retain source references.
+-   User edits are preserved.
+-   Invalid structured output is handled safely.
+
+### A05 Design Prompts
+
+-   All three design instructions use the same approved brief.
+-   Dimensions are specified.
+-   Brand settings are applied.
+-   No unsupported facts are introduced.
+
+### A06 Controller
+
+-   Canva and ChatGPT tabs open when available.
+-   Each workflow has a separate status.
+-   Opening a tab does not mark a design as complete.
+-   External failures do not block local rendering.
+
+### A07 HTML/CSS
+
+-   HTML and CSS are saved.
+-   PNG renders at the configured dimensions.
+-   Image is readable.
+-   Overflow checks are performed.
+-   Rendering can be reproduced.
+
+### A08 Quality/Export
+
+-   Missing images are identified.
+-   Invalid uploads are rejected.
+-   Final folder follows the expected structure.
+-   Files are not silently overwritten.
+-   Completion status matches actual outputs.
+
+------------------------------------------------------------------------
+
+## 16. Recommended Implementation Order
+
+Build the agents in dependency order:
+
+1.  A01 Voice Input & Transcription.
+2.  A02 Intent Understanding.
+3.  A03 Trend Research.
+4.  A04 Analysis & Content Generation.
+5.  A05 Design Prompt Generation.
+6.  A07 HTML/CSS Design Generation.
+7.  A06 Three-Tab Design Workflow Controller.
+8.  A08 Quality & Export.
+
+Implement the shared task state and database before adding complex agent
+behavior. Test each agent independently, then connect them through
+LangGraph.
+
+------------------------------------------------------------------------
+
+## 17. Final Agent System Summary
+
+  -----------------------------------------------------------------------
+  Agent                   Main input              Main output
+  ----------------------- ----------------------- -----------------------
+  A01 Voice               Audio                   Transcript
+
+  A02 Intent              Confirmed transcript    Validated task JSON
+
+  A03 Research            Task specification      Research report and
+                                                  sources
+
+  A04 Content             Research and task       Master content brief
+
+  A05 Design Prompt       Approved content and    Three design
+                          brand                   instructions
+
+  A06 Controller          Approved design         Three workflow states
+                          instructions            
+
+  A07 HTML/CSS            Structured design       HTML, CSS, PNG
+                          content                 
+
+  A08 Quality/Export      All task files and      Validated final project
+                          assets                  folder
+  -----------------------------------------------------------------------
+
+**Final agent pipeline:**
+
+**Voice → Intent → Research → Analysis & Content → Design Prompts →
+Three Design Workflows → HTML/CSS Rendering → Asset Validation → Final
+Export.**
+
+The system should remain modular, locally executable, observable, and
+honest about which steps are automated and which require user action.
