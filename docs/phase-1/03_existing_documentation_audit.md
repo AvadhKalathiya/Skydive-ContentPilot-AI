@@ -1,26 +1,26 @@
 # Phase 1 — Existing Documentation Audit
 
 **Project:** Skydive ContentPilot AI  
-**Documents Audited:** All 13 Markdown specifications in the repository root (`Skydive_ContentPilot_AI_*.md`).  
+**Documents Audited:** All 13 Markdown specifications in `docs/specifications/` (`docs/specifications/Skydive_ContentPilot_AI_*.md`).  
 **Principle:** Existing approved decisions are preserved; conflicts and gaps are explicitly documented with recommended resolutions for developer approval.
 
 ---
 
 ## 1. Inventory of Audited Documents
 
-1. `Skydive_ContentPilot_AI_Product.md` — Product Definition (V1)
-2. `Skydive_ContentPilot_AI_Final_User_Workflow.md` — Seven-Step Voice-to-Output Workflow
-3. `Skydive_ContentPilot_AI_UI_UX_Reference.md` — Light Theme Dashboard & Screen Specifications
-4. `Skydive_ContentPilot_AI_Technical_Architecture.md` — System & Stack Architecture
-5. `Skydive_ContentPilot_AI_Agent_Specifications.md` — Runtime Agents (`A01`–`A08`) & Contracts
-6. `Skydive_ContentPilot_AI_Automation_Requirements.md` — Playwright, Three-Tab Workflow & File Collection
-7. `Skydive_ContentPilot_AI_Database_and_File_Structure.md` — 13-Table SQLite Schema & Workspace Layout
-8. `Skydive_ContentPilot_AI_Zero_Cost_Requirements.md` — ₹0 Mandatory API Policy & Hardware Guidance
-9. `Skydive_ContentPilot_AI_Testing_Requirements.md` — Test Pyramid, E2E Scenarios & Security Tests
-10. `Skydive_ContentPilot_AI_Definition_of_Done.md` — P0/P1/P2 Release Gates & Sign-off
-11. `Skydive_ContentPilot_AI_Architect_Agent_Specification.md` — `ARCH-01` Governance & ADRs
-12. `Skydive_ContentPilot_AI_Developer_Agent_Specification.md` — `DEV-01` Implementation Rules
-13. `Skydive_ContentPilot_AI_QA_Agent_Specification.md` — `QA-01` Verification & Defect Rules
+1. [`Skydive_ContentPilot_AI_Product.md`](../specifications/Skydive_ContentPilot_AI_Product.md) — Product Definition (V1)
+2. [`Skydive_ContentPilot_AI_Final_User_Workflow.md`](../specifications/Skydive_ContentPilot_AI_Final_User_Workflow.md) — Seven-Step Voice-to-Output Workflow
+3. [`Skydive_ContentPilot_AI_UI_UX_Reference.md`](../specifications/Skydive_ContentPilot_AI_UI_UX_Reference.md) — Light Theme Dashboard & Screen Specifications
+4. [`Skydive_ContentPilot_AI_Technical_Architecture.md`](../specifications/Skydive_ContentPilot_AI_Technical_Architecture.md) — System & Stack Architecture
+5. [`Skydive_ContentPilot_AI_Agent_Specifications.md`](../specifications/Skydive_ContentPilot_AI_Agent_Specifications.md) — Runtime Agents (`A01`–`A08`) & Contracts
+6. [`Skydive_ContentPilot_AI_Automation_Requirements.md`](../specifications/Skydive_ContentPilot_AI_Automation_Requirements.md) — Playwright, Three-Tab Workflow & File Collection
+7. [`Skydive_ContentPilot_AI_Database_and_File_Structure.md`](../specifications/Skydive_ContentPilot_AI_Database_and_File_Structure.md) — 13-Table SQLite Schema & Workspace Layout
+8. [`Skydive_ContentPilot_AI_Zero_Cost_Requirements.md`](../specifications/Skydive_ContentPilot_AI_Zero_Cost_Requirements.md) — ₹0 Mandatory API Policy & Hardware Guidance
+9. [`Skydive_ContentPilot_AI_Testing_Requirements.md`](../specifications/Skydive_ContentPilot_AI_Testing_Requirements.md) — Test Pyramid, E2E Scenarios & Security Tests
+10. [`Skydive_ContentPilot_AI_Definition_of_Done.md`](../specifications/Skydive_ContentPilot_AI_Definition_of_Done.md) — P0/P1/P2 Release Gates & Sign-off
+11. [`Skydive_ContentPilot_AI_Architect_Agent_Specification.md`](../specifications/Skydive_ContentPilot_AI_Architect_Agent_Specification.md) — `ARCH-01` Governance & ADRs
+12. [`Skydive_ContentPilot_AI_Developer_Agent_Specification.md`](../specifications/Skydive_ContentPilot_AI_Developer_Agent_Specification.md) — `DEV-01` Implementation Rules
+13. [`Skydive_ContentPilot_AI_QA_Agent_Specification.md`](../specifications/Skydive_ContentPilot_AI_QA_Agent_Specification.md) — `QA-01` Verification & Defect Rules
 
 ---
 

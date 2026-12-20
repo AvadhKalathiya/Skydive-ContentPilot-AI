@@ -28,6 +28,7 @@ Skydive ContentPilot AI is a **local-first** Windows 11 desktop assistant and mu
 - [R. Contributing](#r-contributing)
 - [S. License](#s-license)
 - [T. Acknowledgements](#t-acknowledgements)
+- [Documentation](#documentation)
 
 ---
 
@@ -489,9 +490,16 @@ Skydive ContentPilot AI/
 │   ├── live_qa_desktop.py          # Live Windows QA verification
 │   ├── backup.py / restore.py      # SQLite & workspace backup/restore
 │   └── package_release.py          # Release archive packager
-├── docs/                           # Phase 1, Phase 9, Phase 12, and release documentation
+├── docs/
+│   ├── specifications/             # Core product, architecture, agent, DB & QA specs
+│   ├── phase-1/                    # Phase 1 audits, PRD, and architecture plans
+│   ├── phase-9/                    # Final engineering audit report
+│   ├── phase-12/                   # Live host acceptance report
+│   └── release/                    # Installation, user, backup, and release guides
 ├── data/                           # Local SQLite DB, workspaces, temp, logs, backups (gitignored)
 ├── .env.example                    # Environment configuration template
+├── CONTRIBUTING.md                 # Contribution workflow and local-first rules
+├── SECURITY.md                     # Built-in safety controls & vulnerability reporting
 └── README.md
 ```
 
@@ -532,3 +540,26 @@ Built on open-source and local-first tooling:
 - [Playwright](https://playwright.dev/)
 - [SQLAlchemy](https://www.sqlalchemy.org/) & [Alembic](https://alembic.sqlalchemy.org/)
 - [Python-UIAutomation-for-Windows](https://github.com/yinkaisheng/Python-UIAutomation-for-Windows)
+
+---
+
+## Documentation
+
+### Core Specifications (`docs/specifications/`)
+- [Product Definition](docs/specifications/Skydive_ContentPilot_AI_Product.md)
+- [Final User Workflow](docs/specifications/Skydive_ContentPilot_AI_Final_User_Workflow.md)
+- [UI/UX Reference](docs/specifications/Skydive_ContentPilot_AI_UI_UX_Reference.md)
+- [Technical Architecture](docs/specifications/Skydive_ContentPilot_AI_Technical_Architecture.md)
+- [AI Agent Specifications (`A01`–`A08`)](docs/specifications/Skydive_ContentPilot_AI_Agent_Specifications.md)
+- [Automation Requirements](docs/specifications/Skydive_ContentPilot_AI_Automation_Requirements.md)
+- [Database & File Structure](docs/specifications/Skydive_ContentPilot_AI_Database_and_File_Structure.md)
+- [Zero-Cost Requirements](docs/specifications/Skydive_ContentPilot_AI_Zero_Cost_Requirements.md)
+- [Testing Requirements](docs/specifications/Skydive_ContentPilot_AI_Testing_Requirements.md)
+- [Definition of Done](docs/specifications/Skydive_ContentPilot_AI_Definition_of_Done.md)
+- [Architect Agent Specification (`ARCH-01`)](docs/specifications/Skydive_ContentPilot_AI_Architect_Agent_Specification.md)
+- [Developer Agent Specification (`DEV-01`)](docs/specifications/Skydive_ContentPilot_AI_Developer_Agent_Specification.md)
+- [QA Agent Specification (`QA-01`)](docs/specifications/Skydive_ContentPilot_AI_QA_Agent_Specification.md)
+
+### Repository Guides
+- [Contributing Guide](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
