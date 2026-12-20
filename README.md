@@ -65,7 +65,11 @@ Skydive ContentPilot AI is a **local-first** Windows 11 desktop assistant and mu
 
 ## C. Screenshots and Demo
 
-All screenshots below are genuine `1280×720` captures from the Next.js 15 application UI.
+All screenshots below are genuine captures from the live Windows 11 floating assistant and Next.js 15 application UI.
+
+### Floating Desktop Assistant (Live Windows Overlay)
+
+![Floating Desktop Assistant](docs/assets/screenshots/floating-assistant.png)
 
 ### Desktop Dashboard & Voice Interface
 
@@ -89,7 +93,7 @@ All screenshots below are genuine `1280×720` captures from the Next.js 15 appli
 |---|---|
 | ![Project History](docs/assets/screenshots/history.png) | ![Brand Settings](docs/assets/screenshots/settings.png) |
 
-> **Desktop Assistant & Agent V2 Overlays:** Live Windows desktop captures of the Tkinter floating orb, permission approval dialog, and active V2 execution timeline are not included in headless builds and can be added under `docs/assets/screenshots/` (`floating-assistant.png`, `permission-dialog.png`, `agent-execution.png`).
+> **Additional Agent V2 Overlays:** Captures of the interactive `HIGH`-risk permission approval dialog (`permission-dialog.png`) and multi-step execution state (`agent-execution.png`) can be added under `docs/assets/screenshots/`.
 
 ### Demo Video
 *Placeholder — no recorded demo video is bundled in this release. A walkthrough video link can be added here after recording on a live Windows 11 host.*
